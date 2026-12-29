@@ -26,8 +26,17 @@ sed -i "s/%%USER%%/$(escape "$USER")/g" /etc/samba/smb.conf
 sed -i "s/%%QUOTA%%/$(escape "$QUOTA")/g" /etc/samba/smb.conf
 sed -i "s/%%NAME%%/$(escape "$NAME")/g" /etc/samba/smb.conf
 
-# Announce our own name: with host networking the host's name is already taken
-MDNS_NAME=$(printf '%s' "$NAME" | tr -cs 'A-Za-z0-9' '-' | cut -c1-63 | sed 's/^-*//; s/-*$//')
+XML_NAME=$(printf '%s' "$NAME" | sed 's/&/\&amp;/g; s/</\&lt;/g')
+sed -i "s/%h/$(escape "$XML_NAME")/" /etc/avahi/services/samba.service
+
+if [ "${TM_HOST_AVAHI:-false}" = true ]; then
+    # The host's own Avahi already publishes this address. Two daemons claiming it
+    # keep renaming themselves, so refer to the host's name instead.
+    MDNS_NAME=$(hostname -s)
+    sed -i 's/^#*publish-addresses=.*/publish-addresses=no/' /etc/avahi/avahi-daemon.conf
+else
+    MDNS_NAME=$(printf '%s' "$NAME" | tr -cs 'A-Za-z0-9' '-' | cut -c1-63 | sed 's/^-*//; s/-*$//')
+fi
 sed -i "s/^#*host-name=.*/host-name=${MDNS_NAME:-timemachine}/" /etc/avahi/avahi-daemon.conf
 
 mkdir -p /var/run/avahi-daemon

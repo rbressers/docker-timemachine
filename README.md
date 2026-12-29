@@ -17,6 +17,7 @@ See `docker-compose.example.yml` for a complete example.
 | `TM_USER` | `timemachine` | User name |
 | `TM_NAME` | `NUC-TimeMachine` | Name shown on the network |
 | `TM_QUOTA` | `1000G` | Maximum backup size |
+| `TM_HOST_AVAHI` | `false` | Set to `true` with host networking if the host itself runs Avahi (`systemctl is-active avahi-daemon`) |
 
 Use `network_mode: host` so your Mac can find the server automatically.
 

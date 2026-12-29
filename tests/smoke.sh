@@ -33,12 +33,23 @@ if smb wrong ls >/dev/null 2>&1; then fail "accepts a wrong password"; fi
 docker exec "$NAME" grep -q 'server string = Smoke & Test' /etc/samba/smb.conf || fail "name not applied"
 docker exec "$NAME" grep -qx 'host-name=Smoke-Test' /etc/avahi/avahi-daemon.conf || fail "mDNS name not applied"
 
+docker exec "$NAME" grep -q '<name>Smoke &amp; Test</name>' /etc/avahi/services/samba.service || fail "service name not applied"
+
 docker restart -t 3 "$NAME" >/dev/null
 wait_healthy "after restart"
 
 docker exec "$NAME" pkill avahi-daemon
 for _ in $(seq 20); do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = unhealthy ] && { echo "OK"; exit 0; }
+    STATUS=$(docker inspect -f '{{.State.Health.Status}}' "$NAME")
+    [ "$STATUS" = unhealthy ] && break
     sleep 1
 done
-fail "stays healthy without discovery"
+[ "$STATUS" = unhealthy ] || fail "stays healthy without discovery"
+
+cleanup
+docker run -d --name "$NAME" --hostname somehost --health-interval=2s \
+    -e TM_PASS=x -e TM_HOST_AVAHI=true "$IMAGE" >/dev/null
+wait_healthy "with TM_HOST_AVAHI"
+docker exec "$NAME" grep -qx 'host-name=somehost' /etc/avahi/avahi-daemon.conf || fail "host name not used"
+docker exec "$NAME" grep -qx 'publish-addresses=no' /etc/avahi/avahi-daemon.conf || fail "still publishes addresses"
+echo "OK"
