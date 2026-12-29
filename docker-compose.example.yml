@@ -3,8 +3,6 @@ services:
     image: rbressers/docker-timemachine:latest
     container_name: timemachine
     network_mode: host
-    cap_add:
-      - NET_ADMIN
     environment:
       - TM_NAME=NUC-Backup
       - TM_USER=timemachine
