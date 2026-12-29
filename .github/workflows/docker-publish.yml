@@ -3,35 +3,71 @@ name: Build and Push Time Machine
 on:
   push:
     branches: [ "main" ]  # Triggers whenever you push to the main branch
+  pull_request:           # Builds and tests, but does not publish
   schedule:
-    # This runs at 00:00 on the 1st of every month
-    - cron: '0 0 1 * *'
+    # Every Monday at 03:00, to pick up Alpine security updates
+    - cron: '0 3 * * 1'
   # This allows you to manually trigger it from the GitHub UI
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Set up QEMU (for ARM support)
-        uses: docker/setup-qemu-action@v3
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build for testing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          pull: true
+          load: true
+          tags: timemachine:test
+
+      - name: Test
+        run: tests/smoke.sh timemachine:test
+
+      - name: Set up QEMU (for ARM support)
+        if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@v4
 
       - name: Login to Docker Hub
-        uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Set date tag
+        if: github.event_name != 'pull_request'
+        run: echo "DATE_TAG=$(date -u +%Y%m%d)" >> "$GITHUB_ENV"
+
       - name: Build and Push
-        uses: docker/build-push-action@v5
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/docker-timemachine:latest
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/docker-timemachine:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/docker-timemachine:${{ env.DATE_TAG }}
+
+  # GitHub disables scheduled workflows after 60 days without repository activity.
+  # Enabling the workflow again resets that timer.
+  keep-schedule-alive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/docker-publish.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
