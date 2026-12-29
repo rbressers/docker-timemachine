@@ -8,6 +8,8 @@ services:
       - TM_USER=timemachine
       - TM_PASS=change_me_please
       - TM_QUOTA=2000G
+      # Set to true if the host itself runs Avahi
+      - TM_HOST_AVAHI=false
     volumes:
       - /path/to/your/storage:/backups
       - /etc/localtime:/etc/localtime:ro
